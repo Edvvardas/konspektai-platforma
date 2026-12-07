@@ -214,6 +214,9 @@ public class MaterialService {
 
     /** Administratorius pašalina medžiagą (ADM-3, ADM-4); veiksmas registruojamas audito žurnale. */
     public void removeByAdmin(UUID materialId, UserPrincipal admin) {
+        if (load(materialId).getStatus() == MaterialStatus.REMOVED) {
+            throw new NotFoundException("Medžiaga nebepasiekiama.");
+        }
         removeByModeration(materialId);
         auditService.record(admin, "MATERIAL_REMOVED_BY_ADMIN", "MATERIAL", materialId, null);
     }

@@ -81,7 +81,7 @@ export default function NoteEditor() {
                   subtitle={`Autorius: ${note.authorName}`}
                   chip={<StatusChip status={m.status} label={data.statusLabel} />} />
       <Box sx={{ display: 'grid', gap: 3, gridTemplateColumns: { xs: '1fr', md: 'minmax(0, 2.3fr) minmax(280px, 1fr)' }, alignItems: 'start' }}>
-        <CollabArea noteId={m.id} initial={note.content} title={m.title} />
+        <CollabArea noteId={m.id} initial={note.content} title={m.title} editable={note.editable} />
 
         <Stack spacing={3}>
           <Card>

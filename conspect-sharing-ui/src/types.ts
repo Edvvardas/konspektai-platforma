@@ -53,7 +53,7 @@ export interface MaterialSummary {
 export interface NoteRow { id: UUID; title: string; status: string; statusLabel: string; mine: boolean; authorName: string; updatedAt: string }
 export interface CoAuthor { userId: UUID; name: string; email: string; active: boolean }
 export interface NoteEditor {
-  note: { material: MaterialSummary; content: string; revision: number; author: boolean; authorName: string; coauthors: CoAuthor[] };
+  note: { material: MaterialSummary; content: string; revision: number; author: boolean; editable: boolean; authorName: string; coauthors: CoAuthor[] };
   statusLabel: string;
   path: TopicPath | null;
 }
