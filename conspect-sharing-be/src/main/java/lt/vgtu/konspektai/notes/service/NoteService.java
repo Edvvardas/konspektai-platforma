@@ -119,6 +119,11 @@ public class NoteService {
     /** Konspekto peržiūra (saugus HTML iš Markdown). */
     @Transactional(readOnly = true)
     public String previewHtml(UUID noteId, UserPrincipal me) {
+        if (me.isAdmin()) {
+            // Administratorius mato bet kurį konspektą, bet tik skaito (redagavimo teisių neturi).
+            NoteEntity note = notes.findById(noteId).orElseThrow(() -> new NotFoundException("Konspektas nerastas."));
+            return markdown.toHtml(note.getContent());
+        }
         return markdown.toHtml(editor(noteId, me).content());
     }
 

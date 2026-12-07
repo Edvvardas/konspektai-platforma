@@ -35,6 +35,8 @@ public interface MaterialRepository extends JpaRepository<MaterialEntity, UUID> 
 
     List<MaterialEntity> findByAuthorIdAndFormAndStatusNotOrderByUpdatedAtDesc(UUID authorId, MaterialForm form, MaterialStatus status);
 
+    List<MaterialEntity> findByFormAndStatusNotOrderByUpdatedAtDesc(MaterialForm form, MaterialStatus status);
+
     List<MaterialEntity> findByAuthorIdAndStatus(UUID authorId, MaterialStatus status);
 
     List<MaterialEntity> findByAuthorId(UUID authorId);

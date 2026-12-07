@@ -96,16 +96,20 @@ public class AssessmentService {
         for (LocalDate monday = gridStart; monday.isBefore(gridEnd); monday = monday.plusDays(7)) {
             weeks.add(monday.datesUntil(monday.plusDays(7)).toList());
         }
-        List<CalendarEntry> entries = calendar(me.id(), gridStart.atStartOfDay(zone).toInstant(),
+        List<CalendarEntry> entries = calendar(me, gridStart.atStartOfDay(zone).toInstant(),
                 gridEnd.atStartOfDay(zone).toInstant());
         return new CalendarMonth(month, today, weeks, entries, catalogService.groupsOf(me.id()), catalogService.tree().subjects());
     }
 
     @Transactional(readOnly = true)
-    public List<CalendarEntry> calendar(UUID userId, Instant from, Instant to) {
+    public List<CalendarEntry> calendar(UserPrincipal me, Instant from, Instant to) {
+        UUID userId = me.id();
         List<UUID> groupIds = catalogService.groupsOf(userId).stream().map(CatalogItem::id).toList();
         Instant now = clock.instant();
-        return assessments.visible(userId, groupIds.isEmpty() ? List.of(NONE) : groupIds, from, to).stream()
+        List<AssessmentEntity> rows = me.isAdmin()
+                ? assessments.visibleToAdmin(userId, from, to)
+                : assessments.visible(userId, groupIds.isEmpty() ? List.of(NONE) : groupIds, from, to);
+        return rows.stream()
                 .map(mapper::toDomain)
                 .map(a -> new CalendarEntry(a,
                         catalogService.subjectName(a.subjectId()).orElse("—"),
@@ -179,9 +183,19 @@ public class AssessmentService {
         return catalogService.isMember(userId, a.groupId());
     }
 
+    /** Administratorius mato visus atsiskaitymus (ADM-1). */
+    @Transactional(readOnly = true)
+    public boolean canView(UserPrincipal me, UUID assessmentId) {
+        return find(assessmentId).map(a -> canView(me, a)).orElse(false);
+    }
+
+    public boolean canView(UserPrincipal me, Assessment a) {
+        return me.isAdmin() || canView(me.id(), a);
+    }
+
     private Assessment visible(UUID id, UserPrincipal me) {
         Assessment a = find(id).orElseThrow(() -> new NotFoundException("Atsiskaitymas nerastas."));
-        if (!canView(me.id(), a)) {
+        if (!canView(me, a)) {
             throw new ForbiddenException("Šis atsiskaitymas jums nematomas.");
         }
         return a;

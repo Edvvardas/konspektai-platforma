@@ -1,16 +1,20 @@
 import type { FormEvent, ReactElement } from 'react';
 import { Link as RouterLink, useNavigate, useSearchParams } from 'react-router-dom';
 import {
-  Box, Button, Card, CardActionArea, CardContent, Chip, Pagination, Paper, Rating, Stack, TextField, Typography,
+  Box, Button, Card, CardActionArea, CardContent, Chip, IconButton, Pagination, Paper, Rating, Stack, TextField, Tooltip, Typography,
 } from '@mui/material';
 import SearchRounded from '@mui/icons-material/SearchRounded';
+import DeleteOutlineRounded from '@mui/icons-material/DeleteOutlineRounded';
 import FolderRounded from '@mui/icons-material/FolderRounded';
 import DescriptionRounded from '@mui/icons-material/DescriptionRounded';
 import EditNoteRounded from '@mui/icons-material/EditNoteRounded';
 import StyleRounded from '@mui/icons-material/StyleRounded';
-import { PageLoader, useFmt } from '../../auth';
+import { api } from '../../api';
+import { PageLoader, useAuth, useFmt } from '../../auth';
+import { useConfirm } from '../../confirm';
+import { useFlash } from '../../flash';
 import { fmtRating, tid } from '../../format';
-import { useApi } from '../../useApi';
+import { errorMessage, useApi } from '../../useApi';
 import type { CatalogTree, SearchResult } from '../../types';
 import CatalogSelects from '../../components/CatalogSelects';
 import EmptyState from '../../components/EmptyState';
@@ -25,9 +29,23 @@ export default function Search() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const fmt = useFmt();
+  const { me } = useAuth();
+  const flash = useFlash();
+  const confirm = useConfirm();
   const { data: tree } = useApi<CatalogTree>('/api/catalog/tree');
   const query = params.toString();
-  const { data: result } = useApi<SearchResult>(`/api/materials${query ? '?' + query : ''}`);
+  const { data: result, reload } = useApi<SearchResult>(`/api/materials${query ? '?' + query : ''}`);
+
+  const adminRemove = async (id: string) => {
+    if (!(await confirm('Pašalinti medžiagą?', { confirmLabel: 'Pašalinti' }))) return;
+    try {
+      const response = await api<{ message: string }>(`/api/admin/materials/${id}`, { method: 'DELETE' });
+      flash.success(response.message);
+      await reload();
+    } catch (e) {
+      flash.error(errorMessage(e));
+    }
+  };
 
   const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -81,7 +99,7 @@ export default function Search() {
           )}
           <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' } }}>
             {result.items.map((r) => (
-              <Card key={r.id} data-testid="result" sx={{ '&:hover': { borderColor: 'primary.main', boxShadow: 3 } }}>
+              <Card key={r.id} data-testid="result" sx={{ position: 'relative', '&:hover': { borderColor: 'primary.main', boxShadow: 3 } }}>
                 <CardActionArea component={RouterLink} to={`/materials/${r.id}`} className="title" sx={{ height: '100%' }}>
                   <CardContent>
                     <Stack direction="row" spacing={1} sx={{ mb: 1, flexWrap: 'wrap' }}>
@@ -101,6 +119,15 @@ export default function Search() {
                     </Stack>
                   </CardContent>
                 </CardActionArea>
+                {me?.admin && (
+                  <Tooltip title="Pašalinti">
+                    <IconButton color="error" size="small" aria-label="Pašalinti" data-testid="admin-remove-material"
+                                onClick={(e) => { e.preventDefault(); e.stopPropagation(); adminRemove(r.id); }}
+                                sx={{ position: 'absolute', top: 8, right: 8, bgcolor: 'background.paper' }}>
+                      <DeleteOutlineRounded fontSize="small" />
+                    </IconButton>
+                  </Tooltip>
+                )}
               </Card>
             ))}
           </Box>

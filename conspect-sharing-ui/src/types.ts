@@ -40,6 +40,7 @@ export interface MaterialDetail {
   status: 'DRAFT' | 'PUBLISHED' | 'REMOVED'; statusLabel: string; topicId: UUID | null; typeId: UUID | null;
   path: TopicPath | null; typeName: string; authorName: string; publishedAt: string | null; downloadCount: number;
   ratingAvg: number; ratingCount: number; myScore: number | null; mine: boolean; rightsConfirmed: boolean;
+  canAdminRemove?: boolean;
   file: { name: string; size: number; mimeType: string; previewable: boolean; clean: boolean } | null;
   content: { html: string; actionLabel: string | null; actionUrl: string | null } | null;
   comments: CommentRow[];
@@ -58,6 +59,7 @@ export interface NoteEditor {
 }
 
 export interface SetRow { id: UUID; title: string; status: string; statusLabel: string; cardCount: number }
+export interface AdminSetRow extends SetRow { authorName: string }
 export interface Flashcard { id: UUID; question: string; answer: string; sortOrder: number }
 export interface SetResponse {
   set: { material: MaterialSummary; cards: Flashcard[]; sourceNoteId: UUID | null; sourceTitle: string | null };

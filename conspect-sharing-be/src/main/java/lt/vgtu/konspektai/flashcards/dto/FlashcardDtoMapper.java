@@ -2,6 +2,7 @@ package lt.vgtu.konspektai.flashcards.dto;
 
 import java.util.List;
 
+import lt.vgtu.konspektai.flashcards.domain.AdminFlashcardSetSummary;
 import lt.vgtu.konspektai.flashcards.domain.FlashcardSet;
 import lt.vgtu.konspektai.flashcards.domain.FlashcardSetSummary;
 import lt.vgtu.konspektai.flashcards.domain.QuickCard;
@@ -25,6 +26,16 @@ public interface FlashcardDtoMapper {
     SetRowResponse toResponse(FlashcardSetSummary set);
 
     List<SetRowResponse> toResponses(List<FlashcardSetSummary> sets);
+
+    @Mapping(target = "id", source = "set.material.id")
+    @Mapping(target = "title", source = "set.material.title")
+    @Mapping(target = "status", source = "set.material.status")
+    @Mapping(target = "statusLabel", source = "set.material.status.label")
+    @Mapping(target = "cardCount", source = "set.cardCount")
+    @Mapping(target = "authorName", source = "authorName")
+    AdminSetRowResponse toAdminResponse(AdminFlashcardSetSummary row);
+
+    List<AdminSetRowResponse> toAdminResponses(List<AdminFlashcardSetSummary> rows);
 
     @Mapping(target = "set", source = "set")
     @Mapping(target = "statusLabel", source = "material.status.label")

@@ -26,6 +26,18 @@ public interface AssessmentRepository extends JpaRepository<AssessmentEntity, UU
     List<AssessmentEntity> visible(@Param("userId") UUID userId, @Param("groupIds") Collection<UUID> groupIds,
                              @Param("from") Instant from, @Param("to") Instant to);
 
+    /** Administratoriui matomi atsiskaitymai: visi grupių įrašai ir asmeniniai – tik savi. */
+    @Query("""
+            select a from AssessmentEntity a
+            where a.status = lt.vgtu.konspektai.assessments.domain.Assessment.Status.SCHEDULED
+              and a.dueAt >= :from and a.dueAt < :to
+              and ((a.visibility = lt.vgtu.konspektai.assessments.domain.Assessment.Visibility.PERSONAL and a.authorId = :userId)
+                or a.visibility = lt.vgtu.konspektai.assessments.domain.Assessment.Visibility.GROUP)
+            order by a.dueAt asc
+            """)
+    List<AssessmentEntity> visibleToAdmin(@Param("userId") UUID userId, @Param("from") Instant from,
+                                          @Param("to") Instant to);
+
     List<AssessmentEntity> findByStatusAndDueAtBetween(Assessment.Status status, Instant from, Instant to);
 
     List<AssessmentEntity> findByAuthorId(UUID authorId);

@@ -13,6 +13,7 @@ import java.util.UUID;
 
 import lombok.RequiredArgsConstructor;
 import lt.vgtu.konspektai.account.service.AccountService;
+import lt.vgtu.konspektai.audit.service.AuditService;
 import lt.vgtu.konspektai.catalog.domain.TopicPath;
 import lt.vgtu.konspektai.catalog.service.CatalogService;
 import lt.vgtu.konspektai.material.domain.CommentStatus;
@@ -83,6 +84,7 @@ public class MaterialService {
     private final VirusScanner scanner;
     private final CatalogService catalogService;
     private final AccountService accountService;
+    private final AuditService auditService;
     private final List<MaterialContentProvider> contentProviders;
     private final Clock clock;
 
@@ -210,6 +212,12 @@ public class MaterialService {
         markRemoved(load(materialId));
     }
 
+    /** Administratorius pašalina medžiagą (ADM-3, ADM-4); veiksmas registruojamas audito žurnale. */
+    public void removeByAdmin(UUID materialId, UserPrincipal admin) {
+        removeByModeration(materialId);
+        auditService.record(admin, "MATERIAL_REMOVED_BY_ADMIN", "MATERIAL", materialId, null);
+    }
+
     private void markRemoved(MaterialEntity material) {
         material.setStatus(MaterialStatus.REMOVED);
         material.setUpdatedAt(clock.instant());
@@ -261,7 +269,8 @@ public class MaterialService {
                 .map(p -> p.render(materialId))
                 .orElse(null);
         return new MaterialDetails(mapper.toDomain(material), file == null ? null : mapper.toDomain(file), path, typeName, names.get(material.getAuthorId()), rows, myScore,
-                content, material.getAuthorId().equals(viewer.id()));
+                content, material.getAuthorId().equals(viewer.id()),
+                viewer.isAdmin() && material.getStatus() != MaterialStatus.REMOVED);
     }
 
     /** Failo peržiūra arba atsisiuntimas – atsisiuntimų skaičius didinamas vienetu (4FR). */
@@ -375,6 +384,11 @@ public class MaterialService {
                 : materials.findByAuthorIdAndFormAndStatusNotOrderByUpdatedAtDesc(authorId, form, MaterialStatus.REMOVED));
     }
 
+    @Transactional(readOnly = true)
+    public List<MaterialSummary> summariesByForm(MaterialForm form) {
+        return mapper.toSummaries(materials.findByFormAndStatusNotOrderByUpdatedAtDesc(form, MaterialStatus.REMOVED));
+    }
+
     // ---------- Pagalbiniai ----------
 
     private MaterialEntity load(UUID id) {
@@ -389,7 +403,7 @@ public class MaterialService {
         MaterialEntity material = load(id);
         boolean visible = switch (material.getStatus()) {
             case PUBLISHED -> true;
-            case DRAFT -> material.getAuthorId().equals(viewer.id());
+            case DRAFT -> material.getAuthorId().equals(viewer.id()) || viewer.isAdmin();
             case REMOVED -> viewer.isAdmin();
         };
         if (!visible) {

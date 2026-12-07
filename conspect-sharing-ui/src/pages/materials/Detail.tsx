@@ -65,6 +65,17 @@ export default function Detail() {
     }
   };
 
+  const adminRemove = async () => {
+    if (!(await confirm('Pašalinti medžiagą?', { confirmLabel: 'Pašalinti' }))) return;
+    try {
+      const result = await api<{ message: string }>(`/api/admin/materials/${id}`, { method: 'DELETE' });
+      flash.success(result.message, '/materials');
+      navigate('/materials');
+    } catch (e) {
+      flash.error(errorMessage(e));
+    }
+  };
+
   const fileUrl = `/api/materials/${m.id}/file`;
   const isImage = m.file?.mimeType.startsWith('image/');
 
@@ -76,6 +87,12 @@ export default function Detail() {
             <Chip size="small" color="primary" label={m.formLabel} />
             <Chip size="small" label={m.typeName} />
             <StatusChip status={m.status} label={m.statusLabel} testId="material-status" />
+            {m.canAdminRemove && (
+              <Button color="error" variant="outlined" size="small" startIcon={<DeleteOutlineRounded />} onClick={adminRemove}
+                      data-testid="admin-delete-material" sx={{ ml: 'auto' }}>
+                Pašalinti (administratorius)
+              </Button>
+            )}
           </Stack>
           <Typography variant="h1" data-testid="material-title" sx={{ wordBreak: 'break-word' }}>{m.title}</Typography>
           {m.path && (
