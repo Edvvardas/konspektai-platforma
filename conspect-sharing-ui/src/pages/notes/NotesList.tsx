@@ -38,7 +38,7 @@ export default function NotesList() {
                   icon={<EditNoteRounded />} />
       <Paper variant="outlined" component="form" onSubmit={create} sx={{ p: 2, mb: 3 }}>
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
-          <TextField name="title" placeholder={DEFAULT_TITLE} helperText="Palikite tuščią – bus pavadinimas „Naujas konspektas“. Pavadinimą pakeisite redaktoriuje."
+          <TextField name="title" placeholder={DEFAULT_TITLE} helperText="Palikite tuščią – bus pavadinimas „Naujas konspektas“. Galutinis pavadinimas nustatomas publikuojant."
                      slotProps={{ htmlInput: { ...tid('note-title', { maxLength: 200 }), autoFocus: true } }} sx={{ flexGrow: 1 }} />
           <Button type="submit" variant="contained" startIcon={<AddRounded />} sx={{ flexShrink: 0 }} data-testid="note-create">
             Naujas konspektas</Button>

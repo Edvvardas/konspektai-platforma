@@ -29,11 +29,15 @@ export default function SetEditor() {
   const confirm = useConfirm();
   const navigate = useNavigate();
   const questionRef = useRef<HTMLInputElement | HTMLTextAreaElement | null>(null);
+  const answerRef = useRef<HTMLInputElement | HTMLTextAreaElement | null>(null);
   // Kortelės, pašalintos, bet dar neištrintos serveryje (galima anuliuoti).
   const [pending, setPending] = useState<Record<string, Flashcard>>({});
   const timers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
   const [undoVisible, setUndoVisible] = useState(false);
-  const [lastDeleted, setLastDeleted] = useState<string | null>(null);
+  // Kortelės siunčiamos eilės tvarka: kiekvienas pateikimas – viena kortelė, be dublikatų ir praradimų.
+  const [saving, setSaving] = useState(false);
+  const postQueue = useRef<Promise<void>>(Promise.resolve());
+  const inFlight = useRef(0);
 
   const act = async (action: () => Promise<{ message: string }>) => {
     try {
@@ -73,14 +77,38 @@ export default function SetEditor() {
   const m = set.material;
   const visibleCards = set.cards.filter((c) => !pending[c.id]);
 
-  const addCard = async (e: FormEvent<HTMLFormElement>) => {
+  const postCard = async (question: string, answer: string) => {
+    let posted = false;
+    try {
+      const result = await api<{ message: string }>(`/api/flashcards/${id}/cards`, { body: { question, answer } });
+      posted = true;
+      flash.success(result.message);
+      await reload();
+    } catch (err) {
+      flash.error(errorMessage(err));
+      // Atkuriame tekstą tik tada, jei kortelė neįrašyta ir laukai dar tušti (neperrašome naujo vedimo).
+      if (!posted) {
+        if (questionRef.current && !questionRef.current.value) questionRef.current.value = question;
+        if (answerRef.current && !answerRef.current.value) answerRef.current.value = answer;
+      }
+    } finally {
+      inFlight.current -= 1;
+      setSaving(inFlight.current > 0);
+    }
+  };
+
+  const addCard = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const form = e.currentTarget;
     const fd = new FormData(form);
-    if (await act(() => api(`/api/flashcards/${id}/cards`, { body: { question: fd.get('question'), answer: fd.get('answer') } }))) {
-      form.reset();
-      questionRef.current?.focus();
-    }
+    const question = String(fd.get('question') ?? '');
+    const answer = String(fd.get('answer') ?? '');
+    // Laukus išvalome ir fokusą perkeliame iš karto, dar prieš užklausą.
+    form.reset();
+    questionRef.current?.focus();
+    inFlight.current += 1;
+    setSaving(true);
+    postQueue.current = postQueue.current.then(() => postCard(question, answer));
   };
 
   // Enter atsakyme – išsaugo; Shift+Enter – nauja eilutė; Ctrl+Enter – išsaugo iš bet kur.
@@ -100,17 +128,19 @@ export default function SetEditor() {
 
   const scheduleDelete = (card: Flashcard) => {
     setPending((p) => ({ ...p, [card.id]: card }));
-    setLastDeleted(card.id);
     setUndoVisible(true);
     timers.current[card.id] = setTimeout(() => { void commitDelete(card.id); }, UNDO_MS);
   };
 
+  // Anuliuojama paskutinė laukiančių trynimų kortelė; kiekvienas trynimas turi savo laikmatį.
   const undoDelete = () => {
-    if (!lastDeleted) return;
-    clearTimeout(timers.current[lastDeleted]);
-    delete timers.current[lastDeleted];
-    setPending((p) => { const next = { ...p }; delete next[lastDeleted]; return next; });
-    setUndoVisible(false);
+    const ids = Object.keys(pendingRef.current);
+    const cardId = ids[ids.length - 1];
+    if (!cardId) { setUndoVisible(false); return; }
+    clearTimeout(timers.current[cardId]);
+    delete timers.current[cardId];
+    setPending((p) => { const next = { ...p }; delete next[cardId]; return next; });
+    setUndoVisible(ids.length > 1);
   };
 
   const publish = async (e: FormEvent<HTMLFormElement>) => {
@@ -156,9 +186,9 @@ export default function SetEditor() {
                 </Stack>
                 <TextField name="question" label="Klausimas" multiline minRows={1} autoFocus
                            inputRef={questionRef} slotProps={{ htmlInput: tid('new-question', { maxLength: 5000 }) }} />
-                <TextField name="answer" label="Atsakymas" multiline minRows={1} onKeyDown={onAnswerKey}
+                <TextField name="answer" label="Atsakymas" multiline minRows={1} onKeyDown={onAnswerKey} inputRef={answerRef}
                            slotProps={{ htmlInput: tid('new-answer', { maxLength: 5000 }) }} />
-                <Box><Button type="submit" variant="contained" startIcon={<AddRounded />} data-testid="add-card">Pridėti kortelę</Button></Box>
+                <Box><Button type="submit" variant="contained" startIcon={<AddRounded />} disabled={saving} data-testid="add-card">Pridėti kortelę</Button></Box>
               </Stack>
             </CardContent>
           </Card>

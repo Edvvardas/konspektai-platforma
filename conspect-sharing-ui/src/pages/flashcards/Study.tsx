@@ -31,7 +31,8 @@ export default function Study() {
       // Fokusuotas mygtukas/įvestis – klavišus tvarko naršyklė (pvz., Enter paspaudžia mygtuką).
       const tag = (e.target as HTMLElement | null)?.tagName;
       const native = tag === 'BUTTON' || tag === 'A' || tag === 'INPUT' || tag === 'TEXTAREA';
-      if ((e.key === ' ' || e.key === 'Enter') && !native) { e.preventDefault(); setFlipped((f) => !f); }
+      if (native) return;
+      if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); setFlipped((f) => !f); }
       if (e.key === 'ArrowRight') { e.preventDefault(); go(1); }
       if (e.key === 'ArrowLeft') { e.preventDefault(); go(-1); }
     };
