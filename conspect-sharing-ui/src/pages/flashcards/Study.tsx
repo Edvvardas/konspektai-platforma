@@ -27,9 +27,13 @@ export default function Study() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === ' ') { e.preventDefault(); setFlipped((f) => !f); }
-      if (e.key === 'ArrowRight') go(1);
-      if (e.key === 'ArrowLeft') go(-1);
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      // Fokusuotas mygtukas/įvestis – klavišus tvarko naršyklė (pvz., Enter paspaudžia mygtuką).
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      const native = tag === 'BUTTON' || tag === 'A' || tag === 'INPUT' || tag === 'TEXTAREA';
+      if ((e.key === ' ' || e.key === 'Enter') && !native) { e.preventDefault(); setFlipped((f) => !f); }
+      if (e.key === 'ArrowRight') { e.preventDefault(); go(1); }
+      if (e.key === 'ArrowLeft') { e.preventDefault(); go(-1); }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -50,7 +54,9 @@ export default function Study() {
     <Box sx={{ maxWidth: 720, mx: 'auto' }}>
       <PageHeader title={`Kartojimas: ${data.set.material.title}`} icon={<SchoolRounded />} />
       <Stack direction="row" spacing={2} sx={{ alignItems: 'center', mb: 2 }}>
-        <Typography color="text.secondary"><span data-testid="study-pos">{index + 1}</span> / {total}</Typography>
+        <Typography color="text.secondary" sx={{ whiteSpace: 'nowrap' }}>
+          Kortelė <span data-testid="study-pos">{index + 1}</span> / {total}
+        </Typography>
         <LinearProgress variant="determinate" value={((index + 1) / total) * 100} sx={{ flexGrow: 1, height: 8, borderRadius: 4 }} />
       </Stack>
       <Box data-testid="study-card" className={`flip-card${flipped ? ' flipped' : ''}`} tabIndex={0}
@@ -69,7 +75,7 @@ export default function Study() {
         <Button variant="outlined" endIcon={<ChevronRightRounded />} onClick={() => go(1)} data-testid="study-next">Kita</Button>
       </Stack>
       <Typography variant="body2" color="text.secondary" sx={{ textAlign: 'center', mt: 2 }}>
-        Tarpas – apversti, rodyklės – naršyti. <RouterLink to={`/materials/${id}`}>Grįžti į rinkinį</RouterLink>
+        Tarpas arba Enter – apversti · ← / → – ankstesnė / kita · spustelėkite kortelę – apversti. <RouterLink to={`/materials/${id}`}>Grįžti į rinkinį</RouterLink>
       </Typography>
     </Box>
   );

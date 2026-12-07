@@ -13,6 +13,8 @@ import EmptyState from '../../components/EmptyState';
 import PageHeader from '../../components/PageHeader';
 import StatusChip from '../../components/StatusChip';
 
+const DEFAULT_TITLE = 'Naujas konspektas';
+
 export default function NotesList() {
   const { data } = useApi<NoteRow[]>('/api/notes');
   const navigate = useNavigate();
@@ -22,7 +24,8 @@ export default function NotesList() {
   const create = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     try {
-      const { id } = await api<{ id: string }>('/api/notes', { body: { title: new FormData(e.currentTarget).get('title') } });
+      const raw = String(new FormData(e.currentTarget).get('title') ?? '').trim();
+      const { id } = await api<{ id: string }>('/api/notes', { body: { title: raw || DEFAULT_TITLE } });
       navigate(`/notes/${id}`);
     } catch (err) {
       flash.error(errorMessage(err));
@@ -35,10 +38,10 @@ export default function NotesList() {
                   icon={<EditNoteRounded />} />
       <Paper variant="outlined" component="form" onSubmit={create} sx={{ p: 2, mb: 3 }}>
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
-          <TextField name="title" placeholder="Naujo konspekto pavadinimas" required
-                     slotProps={{ htmlInput: tid('note-title', { maxLength: 200 }) }} />
+          <TextField name="title" placeholder={DEFAULT_TITLE} helperText="Palikite tuščią – bus pavadinimas „Naujas konspektas“. Pavadinimą pakeisite redaktoriuje."
+                     slotProps={{ htmlInput: { ...tid('note-title', { maxLength: 200 }), autoFocus: true } }} sx={{ flexGrow: 1 }} />
           <Button type="submit" variant="contained" startIcon={<AddRounded />} sx={{ flexShrink: 0 }} data-testid="note-create">
-            Sukurti konspektą</Button>
+            Naujas konspektas</Button>
         </Stack>
       </Paper>
       {!data ? <PageLoader /> : data.length === 0 ? <EmptyState>Konspektų dar nėra.</EmptyState> : (
