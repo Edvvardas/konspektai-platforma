@@ -9,5 +9,5 @@ public record MaterialDetailResponse(UUID id, String title, String description, 
                                      String typeName, String authorName, Instant publishedAt, long downloadCount,
                                      double ratingAvg, int ratingCount, Integer myScore, boolean mine,
                                      boolean rightsConfirmed, FileInfoResponse file, ContentResponse content,
-                                     List<CommentResponse> comments) {
+                                     List<CommentResponse> comments, boolean canAdminRemove) {
 }

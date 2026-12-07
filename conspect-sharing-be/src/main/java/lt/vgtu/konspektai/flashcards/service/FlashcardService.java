@@ -1,10 +1,13 @@
 package lt.vgtu.konspektai.flashcards.service;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import lombok.RequiredArgsConstructor;
+import lt.vgtu.konspektai.account.service.AccountService;
 import lt.vgtu.konspektai.catalog.service.CatalogService;
+import lt.vgtu.konspektai.flashcards.domain.AdminFlashcardSetSummary;
 import lt.vgtu.konspektai.flashcards.domain.FlashcardSet;
 import lt.vgtu.konspektai.flashcards.domain.FlashcardSetSummary;
 import lt.vgtu.konspektai.flashcards.domain.QuickCard;
@@ -21,6 +24,7 @@ import lt.vgtu.konspektai.material.service.MaterialService;
 import lt.vgtu.konspektai.shared.BusinessException;
 import lt.vgtu.konspektai.shared.ForbiddenException;
 import lt.vgtu.konspektai.shared.NotFoundException;
+import lt.vgtu.konspektai.shared.UserPrincipal;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -36,6 +40,7 @@ public class FlashcardService {
     private final MaterialService materialService;
     private final CatalogService catalogService;
     private final FlashcardEntityMapper mapper;
+    private final AccountService accountService;
 
     public UUID createSet(UUID userId, String title, UUID sourceNoteId) {
         UUID source = null;
@@ -64,9 +69,9 @@ public class FlashcardService {
 
     /** Kartojimui rinkinį gali atidaryti autorius arba bet kas, jei rinkinys paskelbtas. */
     @Transactional(readOnly = true)
-    public FlashcardSet forStudy(UUID setId, UUID userId) {
+    public FlashcardSet forStudy(UUID setId, UserPrincipal viewer) {
         MaterialSummary material = material(setId);
-        if (!material.authorId().equals(userId) && material.status() != MaterialStatus.PUBLISHED) {
+        if (!material.authorId().equals(viewer.id()) && !viewer.isAdmin() && material.status() != MaterialStatus.PUBLISHED) {
             throw new NotFoundException("Kortelių rinkinys nepasiekiamas.");
         }
         return view(material);
@@ -113,9 +118,26 @@ public class FlashcardService {
         return setId;
     }
 
-    public void delete(UUID setId, UUID userId) {
-        requireOwner(setId, userId);
-        materialService.delete(setId, userId);
+    public void delete(UUID setId, UserPrincipal actor) {
+        if (actor.isAdmin()) {
+            material(setId);
+            materialService.removeByAdmin(setId, actor);
+            return;
+        }
+        requireOwner(setId, actor.id());
+        materialService.delete(setId, actor.id());
+    }
+
+    /** Administratoriaus sąrašas: visų vartotojų rinkiniai (išskyrus pašalintus) su autorių vardais. */
+    @Transactional(readOnly = true)
+    public List<AdminFlashcardSetSummary> allSets() {
+        List<FlashcardSetSummary> sets = materialService.summariesByForm(MaterialForm.FLASHCARDS).stream()
+                .map(m -> new FlashcardSetSummary(m, cards.countBySetId(m.id())))
+                .toList();
+        Map<UUID, String> names = accountService.displayNames(sets.stream().map(s -> s.material().authorId()).toList());
+        return sets.stream()
+                .map(s -> new AdminFlashcardSetSummary(s, names.get(s.material().authorId())))
+                .toList();
     }
 
     @Transactional(readOnly = true)

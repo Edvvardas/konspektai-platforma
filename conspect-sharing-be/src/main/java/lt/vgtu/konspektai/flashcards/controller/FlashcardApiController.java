@@ -53,7 +53,7 @@ public class FlashcardApiController {
 
     @GetMapping("/{id}/study")
     public SetResponse study(@AuthenticationPrincipal UserPrincipal me, @PathVariable UUID id) {
-        return mapper.toResponse(service.forStudy(id, me.id()));
+        return mapper.toResponse(service.forStudy(id, me));
     }
 
     @PostMapping("/{id}/cards")
@@ -86,7 +86,7 @@ public class FlashcardApiController {
 
     @DeleteMapping("/{id}")
     public MessageResponse delete(@AuthenticationPrincipal UserPrincipal me, @PathVariable UUID id) {
-        service.delete(id, me.id());
+        service.delete(id, me);
         return new MessageResponse("Rinkinys ištrintas.");
     }
 

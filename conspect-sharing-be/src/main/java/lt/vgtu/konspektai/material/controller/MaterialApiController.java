@@ -94,6 +94,12 @@ public class MaterialApiController {
         return new MessageResponse("Medžiaga pašalinta.");
     }
 
+    @DeleteMapping("/api/admin/materials/{id}")
+    public MessageResponse adminRemove(@AuthenticationPrincipal UserPrincipal me, @PathVariable UUID id) {
+        materialService.removeByAdmin(id, me);
+        return new MessageResponse("Medžiaga pašalinta.");
+    }
+
     @PutMapping("/api/materials/{id}/rating")
     public MessageResponse rate(@AuthenticationPrincipal UserPrincipal me, @PathVariable UUID id,
                                 @RequestBody ScoreRequest body) {
