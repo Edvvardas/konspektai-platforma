@@ -2,8 +2,10 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Link as RouterLink, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
   AppBar, Avatar, Badge, Box, Button, Container, Divider, Drawer, IconButton, List, ListItemButton, ListItemIcon,
-  ListItemText, Stack, Tab, Tabs, Toolbar, Tooltip, Typography,
+  ListItemText, Menu, MenuItem, Stack, Tab, Tabs, Toolbar, Tooltip, Typography,
 } from '@mui/material';
+import AddRounded from '@mui/icons-material/AddRounded';
+import KeyboardArrowDownRounded from '@mui/icons-material/KeyboardArrowDownRounded';
 import AutoStoriesRounded from '@mui/icons-material/AutoStoriesRounded';
 import SearchRounded from '@mui/icons-material/SearchRounded';
 import EditNoteRounded from '@mui/icons-material/EditNoteRounded';
@@ -31,6 +33,14 @@ const NAV = [
   { to: '/groups', label: 'Grupės', icon: <GroupsRounded /> },
 ];
 
+/** „+ Kurti“ meniu: greitieji veiksmai, kad nereikėtų ieškoti reikiamo puslapio. */
+const CREATE_ITEMS = [
+  { to: '/materials/new', testId: 'create-upload', label: 'Įkelti medžiagą', icon: <CloudUploadRounded fontSize="small" /> },
+  { to: '/notes', testId: 'create-note', label: 'Naujas konspektas', icon: <EditNoteRounded fontSize="small" /> },
+  { to: '/flashcards', testId: 'create-flashcards', label: 'Naujas kortelių rinkinys', icon: <StyleRounded fontSize="small" /> },
+  { to: '/calendar', testId: 'create-assessment', label: 'Naujas atsiskaitymas', icon: <EventRounded fontSize="small" /> },
+];
+
 const ADMIN_NAV = [
   { to: '/admin/reports', label: 'Pranešimai apie turinį' },
   { to: '/admin/users', label: 'Vartotojai' },
@@ -46,6 +56,7 @@ export default function Layout({ children }: { children: ReactNode }) {
   const location = useLocation();
   const [unread, setUnread] = useState(0);
   const [drawer, setDrawer] = useState(false);
+  const [createAnchor, setCreateAnchor] = useState<HTMLElement | null>(null);
 
   useEffect(() => {
     if (!me) return;
@@ -69,7 +80,7 @@ export default function Layout({ children }: { children: ReactNode }) {
       <AppBar position="sticky" elevation={0}>
         <Toolbar sx={{ gap: { xs: 0.5, sm: 1.5 }, minHeight: { xs: 60, md: 68 } }}>
           {me && (
-            <IconButton color="inherit" sx={{ display: { lg: 'none' } }} onClick={() => setDrawer(true)} aria-label="Meniu">
+            <IconButton color="inherit" sx={{ display: { md: 'none' } }} onClick={() => setDrawer(true)} aria-label="Meniu">
               <MenuRounded />
             </IconButton>
           )}
@@ -85,19 +96,27 @@ export default function Layout({ children }: { children: ReactNode }) {
           </Stack>
 
           {me && (
-            <Stack direction="row" spacing={0.5} sx={{ display: { xs: 'none', lg: 'flex' } }}>
+            <Stack direction="row" spacing={0.5} sx={{ display: { xs: 'none', md: 'flex' } }}>
               {NAV.map((item) => (
-                <Button key={item.to} component={NavLink} to={item.to} color="inherit" startIcon={item.icon}
-                        sx={{ opacity: 0.85, '&.active': { opacity: 1, bgcolor: 'rgba(255,255,255,0.16)' } }}>
-                  {item.label}
-                </Button>
+                <Tooltip key={item.to} title={item.label} sx={{ display: { md: 'block', xl: 'none' } }}>
+                  <Button component={NavLink} to={item.to} color="inherit" startIcon={item.icon} aria-label={item.label}
+                          sx={{ opacity: 0.85, minWidth: { md: 0, xl: 64 }, px: { md: 1.25, xl: 1.5 },
+                            '&.active': { opacity: 1, bgcolor: 'rgba(255,255,255,0.16)' },
+                            '& .MuiButton-startIcon': { mr: { md: 0, xl: 1 } } }}>
+                    <Box component="span" sx={{ display: { xs: 'none', xl: 'inline' } }}>{item.label}</Box>
+                  </Button>
+                </Tooltip>
               ))}
               {me.admin && (
-                <Button component={NavLink} to="/admin/reports" color="inherit" className="admin-link"
-                        startIcon={<AdminPanelSettingsRounded />}
-                        sx={{ opacity: 0.85, '&.active': { opacity: 1, bgcolor: 'rgba(255,255,255,0.16)' } }}>
-                  Administravimas
-                </Button>
+                <Tooltip title="Administravimas" sx={{ display: { md: 'block', xl: 'none' } }}>
+                  <Button component={NavLink} to="/admin/reports" color="inherit" className="admin-link"
+                          aria-label="Administravimas" startIcon={<AdminPanelSettingsRounded />}
+                          sx={{ opacity: 0.85, minWidth: { md: 0, xl: 64 }, px: { md: 1.25, xl: 1.5 },
+                            '&.active': { opacity: 1, bgcolor: 'rgba(255,255,255,0.16)' },
+                            '& .MuiButton-startIcon': { mr: { md: 0, xl: 1 } } }}>
+                    <Box component="span" sx={{ display: { xs: 'none', xl: 'inline' } }}>Administravimas</Box>
+                  </Button>
+                </Tooltip>
               )}
             </Stack>
           )}
@@ -106,10 +125,21 @@ export default function Layout({ children }: { children: ReactNode }) {
 
           {me ? (
             <Stack direction="row" spacing={{ xs: 0, sm: 0.5 }} sx={{ alignItems: 'center', flexShrink: 0 }}>
-              <Button component={RouterLink} to="/materials/new" variant="contained" color="secondary"
-                      startIcon={<CloudUploadRounded />} sx={{ display: { xs: 'none', sm: 'inline-flex' }, mr: 1 }}>
-                Įkelti
+              <Button variant="contained" color="secondary" startIcon={<AddRounded />}
+                      endIcon={<KeyboardArrowDownRounded />} onClick={(e) => setCreateAnchor(e.currentTarget)}
+                      aria-haspopup="true" aria-controls="create-menu" data-testid="create-menu-button"
+                      sx={{ display: { xs: 'none', sm: 'inline-flex' }, mr: 1, fontWeight: 700 }}>
+                Kurti
               </Button>
+              <Menu id="create-menu" anchorEl={createAnchor} open={!!createAnchor} onClose={() => setCreateAnchor(null)}
+                    slotProps={{ paper: { sx: { minWidth: 240, mt: 1 } } }}>
+                {CREATE_ITEMS.map((item) => (
+                  <MenuItem key={item.to} data-testid={item.testId} onClick={() => { setCreateAnchor(null); navigate(item.to); }}>
+                    <ListItemIcon>{item.icon}</ListItemIcon>
+                    <ListItemText primary={item.label} />
+                  </MenuItem>
+                ))}
+              </Menu>
               <Tooltip title="Pranešimai">
                 <IconButton color="inherit" component={RouterLink} to="/notifications" data-testid="nav-notifications">
                   <Badge color="secondary" badgeContent={unread > 0 ? <span data-testid="unread-count">{unread}</span> : null}>
@@ -125,7 +155,7 @@ export default function Layout({ children }: { children: ReactNode }) {
               <Button component={RouterLink} to="/account" color="inherit"
                       startIcon={<Avatar sx={{ width: 28, height: 28, fontSize: 14, bgcolor: 'secondary.main', color: '#2A1A00' }}>
                         {me.displayName.charAt(0).toUpperCase()}</Avatar>}
-                      sx={{ display: { xs: 'none', md: 'inline-flex' } }}>
+                      sx={{ display: { xs: 'none', lg: 'inline-flex' } }}>
                 <span data-testid="nav-account">{me.displayName}</span>
               </Button>
               <Tooltip title="Atsijungti">
