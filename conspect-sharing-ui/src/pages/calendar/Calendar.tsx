@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent, type KeyboardEvent, type MouseEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type MouseEvent } from 'react';
 import { Link as RouterLink, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Box, Button, Card, CardContent, Chip, FormControlLabel, IconButton, Link, Paper, Radio, RadioGroup, Stack,
@@ -25,6 +25,15 @@ const WEEKDAYS = ['Pr', 'An', 'Tr', 'Kt', 'Pn', 'Še', 'Sk'];
 interface CreateAt { anchor: HTMLElement; date: string }
 interface EntryAt { anchor: HTMLElement; entry: CalendarEntry }
 
+/** Pakeičia YYYY-MM mėnesiu per `delta` mėnesių (skaičiuojama be laiko juostų). */
+function shiftMonth(ym: string, delta: number): string {
+  const [y, m] = ym.split('-').map(Number);
+  const index = y * 12 + (m - 1) + delta;
+  const year = Math.floor(index / 12);
+  const monthNo = (index % 12) + 1;
+  return `${year}-${String(monthNo).padStart(2, '0')}`;
+}
+
 export default function Calendar() {
   const [params] = useSearchParams();
   const month = params.get('month');
@@ -34,23 +43,34 @@ export default function Calendar() {
   const [createAt, setCreateAt] = useState<CreateAt | null>(null);
   const [entryAt, setEntryAt] = useState<EntryAt | null>(null);
   const popoverOpen = createAt !== null || entryAt !== null;
-  const prevMonth = data?.prevMonth;
-  const nextMonth = data?.nextMonth;
+
+  // Paskutinis žinomas rodomas mėnuo (išlieka, kai useApi išvalo duomenis keičiant kelią).
+  const shownMonthRef = useRef<string | null>(null);
+  if (data?.month) shownMonthRef.current = data.month;
+  // Mėnuo, į kurį jau nukreipta navigacija, bet URL dar neatsinaujino (greiti ← → paspaudimai).
+  const pendingMonthRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (pendingMonthRef.current === month) pendingMonthRef.current = null;
+  }, [month]);
 
   // ← / → keeps moving between months while no input is focused and no popover is open.
   useEffect(() => {
-    if (!prevMonth || !nextMonth || popoverOpen) return;
+    if (popoverOpen) return;
     const onKey = (e: globalThis.KeyboardEvent) => {
       if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
       if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
       const target = e.target as HTMLElement | null;
       if (target && (target.isContentEditable || target.matches('input, textarea, select'))) return;
+      const base = pendingMonthRef.current ?? month ?? shownMonthRef.current;
+      if (!base) return;
       e.preventDefault();
-      navigate(`/calendar?month=${e.key === 'ArrowLeft' ? prevMonth : nextMonth}`);
+      const next = shiftMonth(base, e.key === 'ArrowLeft' ? -1 : 1);
+      pendingMonthRef.current = next;
+      navigate(`/calendar?month=${next}`);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [prevMonth, nextMonth, popoverOpen, navigate]);
+  }, [popoverOpen, month, navigate]);
 
   if (!data) return <PageLoader />;
 
@@ -108,12 +128,12 @@ export default function Calendar() {
         <Stack spacing={3}>
           <Paper variant="outlined" sx={{ p: { xs: 1.5, md: 2.5 } }}>
             <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', mb: 2, gap: 1 }}>
-              <IconButton component={RouterLink} to={`/calendar?month=${data.prevMonth}`} data-testid="prev-month" aria-label="Ankstesnis mėnuo"><ChevronLeftRounded /></IconButton>
+              <IconButton component={RouterLink} to={`/calendar?month=${shiftMonth(data.month, -1)}`} data-testid="prev-month" aria-label="Ankstesnis mėnuo"><ChevronLeftRounded /></IconButton>
               <Stack direction="row" spacing={1} sx={{ alignItems: 'center', minWidth: 0 }}>
                 <Typography variant="h3" data-testid="month-label" noWrap>{data.monthLabel}</Typography>
                 <Button component={RouterLink} to="/calendar" size="small" variant="outlined" data-testid="today-button">Šiandien</Button>
               </Stack>
-              <IconButton component={RouterLink} to={`/calendar?month=${data.nextMonth}`} data-testid="next-month" aria-label="Kitas mėnuo"><ChevronRightRounded /></IconButton>
+              <IconButton component={RouterLink} to={`/calendar?month=${shiftMonth(data.month, 1)}`} data-testid="next-month" aria-label="Kitas mėnuo"><ChevronRightRounded /></IconButton>
             </Stack>
             <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', gap: 0.75 }}>
               {WEEKDAYS.map((d) => (
