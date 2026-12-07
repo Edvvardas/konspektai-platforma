@@ -97,14 +97,9 @@ function UploadForm({ tree }: { tree: CatalogTree }) {
     e.preventDefault();
     if (busy) return;
     const data = new FormData(e.currentTarget);
-    // Įsimename klasifikaciją kitam įkėlimui.
+    // Klasifikaciją įsimename tik po sėkmingo įkėlimo (žr. žemiau).
     const last = Object.fromEntries(['universityId', 'programId', 'subjectId', 'topicId', 'typeId']
       .map((key) => [key, String(data.get(key) ?? '')]));
-    try {
-      localStorage.setItem(PREFS_KEY, JSON.stringify(last));
-    } catch {
-      /* privati naršymo sesija – nieko nedarome */
-    }
     for (const key of [...data.keys()]) {
       const value = data.get(key);
       if (value === '' || (value instanceof File && value.size === 0 && !value.name)) data.delete(key);
@@ -112,6 +107,11 @@ function UploadForm({ tree }: { tree: CatalogTree }) {
     setBusy(true);
     try {
       const outcome = await api<{ materialId: string; pendingScan: boolean }>('/api/materials', { form: data });
+      try {
+        localStorage.setItem(PREFS_KEY, JSON.stringify(last));
+      } catch {
+        /* privati naršymo sesija – nieko nedarome */
+      }
       if (outcome.pendingScan) {
         flash.success('Failas įkeltas, tačiau antivirusinė patikra šiuo metu nepasiekiama – medžiaga bus paskelbta po patikros.', '/materials/mine');
         navigate('/materials/mine');
