@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import {
   Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Divider, IconButton, Paper, Stack, TextField,
   ToggleButton, Tooltip, Typography,
@@ -42,6 +42,15 @@ function CollabArea({ noteId, initial, title }: { noteId: string; initial: strin
   const [errorText, setErrorText] = useState<string | undefined>();
   const [presence, setPresence] = useState<string[]>([]);
   const [preview, setPreview] = useState<string | null>(null);
+  const openCardRef = useRef<(() => void) | null>(null);
+
+  const onAreaKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    // Ctrl+Shift+K – iš pažymėto teksto sukurti mokymosi kortelę.
+    if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      openCardRef.current?.();
+    }
+  };
 
   useEffect(() => {
     const area = areaRef.current;
@@ -101,16 +110,14 @@ function CollabArea({ noteId, initial, title }: { noteId: string; initial: strin
                       data-testid="preview-toggle" sx={{ border: 0, gap: 0.5, px: 1 }}>
           <VisibilityRounded fontSize="small" /> {preview !== null ? 'Redaguoti' : 'Peržiūra'}
         </ToggleButton>
-        <CardFromSelection noteId={noteId} areaRef={areaRef} defaultSetTitle={title} />
+        <CardFromSelection noteId={noteId} areaRef={areaRef} defaultSetTitle={title} openRef={openCardRef} />
         <Box sx={{ flexGrow: 1 }} />
-        <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', color: statusColor }}>
-          <StatusIcon fontSize="small" />
-          <Typography variant="body2" data-testid="save-status">
-            {status === 'error' && errorText ? errorText : STATUS_TEXT[status]}
-          </Typography>
-        </Stack>
+        <Chip size="small" variant="outlined" icon={<StatusIcon />} data-testid="save-status"
+              sx={{ color: statusColor, borderColor: statusColor }}
+              label={status === 'error' && errorText ? errorText : STATUS_TEXT[status]} />
       </Stack>
       <Box component="textarea" ref={areaRef} defaultValue={initial} spellCheck data-testid="note-content"
+           onKeyDown={onAreaKey}
            aria-label="Konspekto turinys"
            sx={{
              display: preview !== null ? 'none' : 'block', width: '100%', minHeight: '58vh', resize: 'vertical', border: 0,
@@ -133,8 +140,9 @@ function CollabArea({ noteId, initial, title }: { noteId: string; initial: strin
 export default memo(CollabArea, (a, b) => a.noteId === b.noteId);
 
 /** Kortelė iš pažymėto konspekto fragmento (PA11). */
-function CardFromSelection({ noteId, areaRef, defaultSetTitle }: {
+function CardFromSelection({ noteId, areaRef, defaultSetTitle, openRef }: {
   noteId: string; areaRef: React.RefObject<HTMLTextAreaElement | null>; defaultSetTitle: string;
+  openRef: React.RefObject<(() => void) | null>;
 }) {
   const [open, setOpen] = useState(false);
   const [sets, setSets] = useState<{ id: string; title: string }[]>([]);
@@ -157,6 +165,10 @@ function CardFromSelection({ noteId, areaRef, defaultSetTitle }: {
     setOpen(true);
   };
 
+  useEffect(() => {
+    openRef.current = openDialog;
+  });
+
   const save = async () => {
     try {
       const response = await api<{ ok: boolean; setId: string }>('/api/flashcards/cards', {
@@ -175,9 +187,11 @@ function CardFromSelection({ noteId, areaRef, defaultSetTitle }: {
 
   return (
     <>
-      <Button size="small" color="inherit" startIcon={<StyleRounded />} onClick={openDialog} data-testid="card-from-selection">
-        Kortelė iš pažymėto
-      </Button>
+      <Tooltip title="Sparčiasis klavišas: Ctrl+Shift+K">
+        <Button size="small" color="inherit" startIcon={<StyleRounded />} onClick={openDialog} data-testid="card-from-selection">
+          Kortelė iš pažymėto
+        </Button>
+      </Tooltip>
       <Dialog open={open} onClose={() => setOpen(false)} fullWidth maxWidth="sm">
         <DialogTitle>Nauja mokymosi kortelė</DialogTitle>
         <DialogContent>
