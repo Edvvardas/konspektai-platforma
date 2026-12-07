@@ -100,10 +100,11 @@ public class NoteService {
     @Transactional(readOnly = true)
     public NoteEditor editor(UUID noteId, UserPrincipal me) {
         NoteAccess access = access(noteId, me.id());
-        if (access == NoteAccess.NONE) {
+        // Administratorius mato bet kurį konspektą, bet tik skaito: redagavimo teisės (apply) jam nesuteikiamos.
+        if (access == NoteAccess.NONE && !me.isAdmin()) {
             throw new ForbiddenException("Redaguoti konspektą gali tik autorius ir pakviesti bendraautoriai.");
         }
-        MaterialSummary material = materialService.find(noteId).orElseThrow();
+        MaterialSummary material = materialService.find(noteId).orElseThrow(() -> new NotFoundException("Konspektas nerastas."));
         NoteEntity note = notes.findById(noteId).orElseThrow(() -> new NotFoundException("Konspektas nerastas."));
         List<CoAuthor> rows = coauthors.findByNoteIdOrderByInvitedAtAsc(noteId).stream()
                 .map(c -> {
@@ -113,7 +114,7 @@ public class NoteService {
                 })
                 .toList();
         return new NoteEditor(material, note.getContent(), note.getRevision(), access == NoteAccess.AUTHOR,
-                accountService.displayName(material.authorId()), rows, catalogService.topicPath(material.topicId()).orElse(null));
+                access != NoteAccess.NONE, accountService.displayName(material.authorId()), rows, catalogService.topicPath(material.topicId()).orElse(null));
     }
 
     /** Konspekto peržiūra (saugus HTML iš Markdown). */

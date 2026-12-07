@@ -36,7 +36,7 @@ const STATUS_ICON: Record<CollabStatus, JSX_Icon> = {
 type JSX_Icon = typeof CloudDoneRounded;
 
 /** Markdown redaktorius, sujungtas su bendro redagavimo kanalu. */
-function CollabArea({ noteId, initial, title }: { noteId: string; initial: string; title: string }) {
+function CollabArea({ noteId, initial, title, editable }: { noteId: string; initial: string; title: string; editable: boolean }) {
   const areaRef = useRef<HTMLTextAreaElement>(null);
   const [status, setStatus] = useState<CollabStatus>('connecting');
   const [errorText, setErrorText] = useState<string | undefined>();
@@ -54,13 +54,14 @@ function CollabArea({ noteId, initial, title }: { noteId: string; initial: strin
 
   useEffect(() => {
     const area = areaRef.current;
-    if (!area) return undefined;
+    // Skaitymo režime (pvz., administratorius) bendro redagavimo kanalo neatidarome.
+    if (!area || !editable) return undefined;
     const client = new CollabClient(noteId, area, {
       status: (s, message) => { setStatus(s); setErrorText(message); },
       presence: setPresence,
     });
     return () => client.dispose();
-  }, [noteId]);
+  }, [noteId, editable]);
 
   const format = (kind: string) => {
     const area = areaRef.current;
@@ -96,7 +97,7 @@ function CollabArea({ noteId, initial, title }: { noteId: string; initial: strin
   return (
     <Paper variant="outlined" sx={{ overflow: 'hidden' }}>
       <Stack direction="row" spacing={0.5} sx={{ px: 1.5, py: 1, alignItems: 'center', flexWrap: 'wrap', bgcolor: 'action.hover' }}>
-        {[
+        {editable && [
           ['heading', 'Antraštė', <TitleRounded key="h" />], ['bold', 'Paryškinti', <FormatBoldRounded key="b" />],
           ['italic', 'Kursyvas', <FormatItalicRounded key="i" />], ['list', 'Sąrašas', <FormatListBulletedRounded key="l" />],
           ['code', 'Kodas', <CodeRounded key="c" />],
@@ -105,19 +106,24 @@ function CollabArea({ noteId, initial, title }: { noteId: string; initial: strin
             <span><IconButton size="small" onClick={() => format(kind as string)} disabled={preview !== null}>{icon}</IconButton></span>
           </Tooltip>
         ))}
-        <Divider orientation="vertical" flexItem sx={{ mx: 0.5 }} />
+        {editable && <Divider orientation="vertical" flexItem sx={{ mx: 0.5 }} />}
         <ToggleButton value="preview" size="small" selected={preview !== null} onChange={togglePreview}
                       data-testid="preview-toggle" sx={{ border: 0, gap: 0.5, px: 1 }}>
           <VisibilityRounded fontSize="small" /> {preview !== null ? 'Redaguoti' : 'Peržiūra'}
         </ToggleButton>
-        <CardFromSelection noteId={noteId} areaRef={areaRef} defaultSetTitle={title} openRef={openCardRef} />
+        {editable && <CardFromSelection noteId={noteId} areaRef={areaRef} defaultSetTitle={title} openRef={openCardRef} />}
         <Box sx={{ flexGrow: 1 }} />
-        <Chip size="small" variant="outlined" icon={<StatusIcon />} data-testid="save-status"
-              sx={{ color: statusColor, borderColor: statusColor }}
-              label={status === 'error' && errorText ? errorText : STATUS_TEXT[status]} />
+        {editable ? (
+          <Chip size="small" variant="outlined" icon={<StatusIcon />} data-testid="save-status"
+                sx={{ color: statusColor, borderColor: statusColor }}
+                label={status === 'error' && errorText ? errorText : STATUS_TEXT[status]} />
+        ) : (
+          <Chip size="small" variant="outlined" icon={<VisibilityRounded />} data-testid="read-only-status"
+                label="Tik skaitymui" />
+        )}
       </Stack>
       <Box component="textarea" ref={areaRef} defaultValue={initial} spellCheck data-testid="note-content"
-           onKeyDown={onAreaKey}
+           readOnly={!editable} onKeyDown={onAreaKey}
            aria-label="Konspekto turinys"
            sx={{
              display: preview !== null ? 'none' : 'block', width: '100%', minHeight: '58vh', resize: 'vertical', border: 0,
@@ -137,7 +143,7 @@ function CollabArea({ noteId, initial, title }: { noteId: string; initial: strin
   );
 }
 
-export default memo(CollabArea, (a, b) => a.noteId === b.noteId);
+export default memo(CollabArea, (a, b) => a.noteId === b.noteId && a.editable === b.editable);
 
 /** Kortelė iš pažymėto konspekto fragmento (PA11). */
 function CardFromSelection({ noteId, areaRef, defaultSetTitle, openRef }: {
