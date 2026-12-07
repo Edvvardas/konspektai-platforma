@@ -1,10 +1,11 @@
-import type { FormEvent } from 'react';
+import { useEffect, useState, type FormEvent, type KeyboardEvent, type MouseEvent } from 'react';
 import { Link as RouterLink, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Box, Button, Card, CardContent, Chip, FormControlLabel, IconButton, Link, Paper, Radio, RadioGroup, Stack,
   TextField, Typography,
 } from '@mui/material';
 import EventRounded from '@mui/icons-material/EventRounded';
+import AddRounded from '@mui/icons-material/AddRounded';
 import ChevronLeftRounded from '@mui/icons-material/ChevronLeftRounded';
 import ChevronRightRounded from '@mui/icons-material/ChevronRightRounded';
 import NotificationsActiveRounded from '@mui/icons-material/NotificationsActiveRounded';
@@ -13,19 +14,44 @@ import { PageLoader } from '../../auth';
 import { useFlash } from '../../flash';
 import { tid } from '../../format';
 import { errorMessage, useApi } from '../../useApi';
-import type { CalendarView } from '../../types';
+import type { CalendarEntry, CalendarView } from '../../types';
 import EmptyState from '../../components/EmptyState';
 import PageHeader from '../../components/PageHeader';
 import SelectField from '../../components/SelectField';
+import { EntryPopover, QuickCreatePopover } from './CalendarPopovers';
 
 const WEEKDAYS = ['Pr', 'An', 'Tr', 'Kt', 'Pn', 'Še', 'Sk'];
+
+interface CreateAt { anchor: HTMLElement; date: string }
+interface EntryAt { anchor: HTMLElement; entry: CalendarEntry }
 
 export default function Calendar() {
   const [params] = useSearchParams();
   const month = params.get('month');
-  const { data } = useApi<CalendarView>(`/api/calendar${month ? `?month=${month}` : ''}`);
+  const { data, reload } = useApi<CalendarView>(`/api/calendar${month ? `?month=${month}` : ''}`);
   const navigate = useNavigate();
   const flash = useFlash();
+  const [createAt, setCreateAt] = useState<CreateAt | null>(null);
+  const [entryAt, setEntryAt] = useState<EntryAt | null>(null);
+  const popoverOpen = createAt !== null || entryAt !== null;
+  const prevMonth = data?.prevMonth;
+  const nextMonth = data?.nextMonth;
+
+  // ← / → keeps moving between months while no input is focused and no popover is open.
+  useEffect(() => {
+    if (!prevMonth || !nextMonth || popoverOpen) return;
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      const target = e.target as HTMLElement | null;
+      if (target && (target.isContentEditable || target.matches('input, textarea, select'))) return;
+      e.preventDefault();
+      navigate(`/calendar?month=${e.key === 'ArrowLeft' ? prevMonth : nextMonth}`);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [prevMonth, nextMonth, popoverOpen, navigate]);
+
   if (!data) return <PageLoader />;
 
   const create = async (e: FormEvent<HTMLFormElement>) => {
@@ -39,38 +65,92 @@ export default function Calendar() {
     }
   };
 
+  // „Naujas“ mygtukas: šiandien, jei rodomas šis mėnuo; kitaip – pirmoji rodomo mėnesio diena.
+  const openDefaultCreate = (anchor: HTMLElement) => {
+    const days = data.weeks.flat();
+    const date = (days.find((d) => d.today) ?? days.find((d) => d.inMonth))?.date;
+    if (date) setCreateAt({ anchor, date });
+  };
+
+  const openCreate = (anchor: HTMLElement, date: string) => setCreateAt({ anchor, date });
+
+  const onCellKeyDown = (e: KeyboardEvent<HTMLElement>, date: string) => {
+    if (e.target !== e.currentTarget) return;
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      openCreate(e.currentTarget, date);
+    }
+  };
+
+  const openEntry = (e: MouseEvent<HTMLElement>, entry: CalendarEntry) => {
+    e.stopPropagation();
+    setEntryAt({ anchor: e.currentTarget, entry });
+  };
+
+  const afterChange = () => {
+    setCreateAt(null);
+    setEntryAt(null);
+    reload();
+  };
+
   return (
     <>
       <PageHeader title="Atsiskaitymų kalendorius" icon={<EventRounded />}
-                  actions={<Button component={RouterLink} to="/calendar/settings" variant="outlined"
-                                   startIcon={<NotificationsActiveRounded />} data-testid="reminder-settings">Priminimų nustatymai</Button>} />
+                  actions={
+                    <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap' }}>
+                      <Button variant="contained" startIcon={<AddRounded />} data-testid="add-assessment"
+                              onClick={(e) => openDefaultCreate(e.currentTarget)}>Naujas</Button>
+                      <Button component={RouterLink} to="/calendar/settings" variant="outlined"
+                              startIcon={<NotificationsActiveRounded />} data-testid="reminder-settings">Priminimų nustatymai</Button>
+                    </Stack>
+                  } />
       <Box sx={{ display: 'grid', gap: 3, gridTemplateColumns: { xs: '1fr', md: 'minmax(0, 2.2fr) minmax(280px, 1fr)' }, alignItems: 'start' }}>
         <Stack spacing={3}>
           <Paper variant="outlined" sx={{ p: { xs: 1.5, md: 2.5 } }}>
-            <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', mb: 2 }}>
-              <IconButton component={RouterLink} to={`/calendar?month=${data.prevMonth}`} data-testid="prev-month"><ChevronLeftRounded /></IconButton>
-              <Typography variant="h3" data-testid="month-label">{data.monthLabel}</Typography>
-              <IconButton component={RouterLink} to={`/calendar?month=${data.nextMonth}`} data-testid="next-month"><ChevronRightRounded /></IconButton>
+            <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', mb: 2, gap: 1 }}>
+              <IconButton component={RouterLink} to={`/calendar?month=${data.prevMonth}`} data-testid="prev-month" aria-label="Ankstesnis mėnuo"><ChevronLeftRounded /></IconButton>
+              <Stack direction="row" spacing={1} sx={{ alignItems: 'center', minWidth: 0 }}>
+                <Typography variant="h3" data-testid="month-label" noWrap>{data.monthLabel}</Typography>
+                <Button component={RouterLink} to="/calendar" size="small" variant="outlined" data-testid="today-button">Šiandien</Button>
+              </Stack>
+              <IconButton component={RouterLink} to={`/calendar?month=${data.nextMonth}`} data-testid="next-month" aria-label="Kitas mėnuo"><ChevronRightRounded /></IconButton>
             </Stack>
             <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', gap: 0.75 }}>
               {WEEKDAYS.map((d) => (
                 <Typography key={d} variant="caption" sx={{ textAlign: 'center', fontWeight: 700, color: 'text.secondary' }}>{d}</Typography>
               ))}
               {data.weeks.flat().map((day) => (
-                <Box key={day.date} sx={{
-                  minHeight: { xs: 64, md: 96 }, p: 0.75, borderRadius: '4px', border: 1,
-                  borderColor: day.today ? 'primary.main' : 'divider',
-                  bgcolor: day.today ? 'action.selected' : day.inMonth ? 'background.paper' : 'action.hover',
-                  opacity: day.inMonth ? 1 : 0.55, overflow: 'hidden',
-                }}>
-                  <Typography variant="caption" sx={{ fontWeight: 700 }}>{day.dayOfMonth}</Typography>
+                <Box key={day.date}
+                     role="button"
+                     tabIndex={0}
+                     aria-label={`Sukurti atsiskaitymą: ${day.date}`}
+                     onClick={(e) => openCreate(e.currentTarget, day.date)}
+                     onKeyDown={(e) => onCellKeyDown(e, day.date)}
+                     className="calendar-cell"
+                     sx={{
+                       minHeight: { xs: 64, md: 96 }, p: 0.75, borderRadius: '4px', border: 1,
+                       borderColor: day.today ? 'primary.main' : 'divider',
+                       bgcolor: day.today ? 'action.selected' : day.inMonth ? 'background.paper' : 'action.hover',
+                       opacity: day.inMonth ? 1 : 0.55, overflow: 'hidden',
+                       cursor: 'pointer', transition: 'background-color 120ms, border-color 120ms',
+                       '&:hover': { borderColor: 'primary.light', bgcolor: day.today ? 'action.selected' : 'action.hover' },
+                       '&:hover .calendar-cell-add': { opacity: 0.6 },
+                       '&:focus-visible': { outline: 2, outlineColor: 'primary.main', outlineOffset: 1 },
+                     }}>
+                  <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center' }}>
+                    <Typography variant="caption" sx={{ fontWeight: 700 }}>{day.dayOfMonth}</Typography>
+                    <AddRounded className="calendar-cell-add" sx={{ fontSize: 14, opacity: 0, color: 'text.secondary' }} />
+                  </Stack>
                   {day.entries.map((e) => (
-                    <Box key={e.id} component={RouterLink} to={`/calendar/${e.id}`} data-testid="calendar-event" title={e.title}
+                    <Box key={e.id} component="button" type="button" data-testid="calendar-event" title={e.title}
+                         onClick={(ev) => openEntry(ev, e)}
                          sx={{
-                           display: 'block', mt: 0.5, px: 0.75, py: 0.25, borderRadius: 1, fontSize: 12, fontWeight: 600,
+                           display: 'block', width: '100%', mt: 0.5, px: 0.75, py: 0.25, borderRadius: 1, border: 0,
+                           fontSize: 12, fontWeight: 600, fontFamily: 'inherit', textAlign: 'left', cursor: 'pointer',
                            textDecoration: e.cancelled ? 'line-through' : 'none', whiteSpace: 'nowrap', overflow: 'hidden',
                            textOverflow: 'ellipsis', color: e.group ? '#6B3E00' : 'primary.contrastText',
                            bgcolor: e.group ? 'secondary.light' : 'primary.main', opacity: e.cancelled ? 0.5 : 1,
+                           '&:hover': { filter: 'brightness(0.95)' },
                          }}>
                       {e.title}
                     </Box>
@@ -78,9 +158,12 @@ export default function Calendar() {
                 </Box>
               ))}
             </Box>
-            <Stack direction="row" spacing={2} sx={{ mt: 2, color: 'text.secondary' }}>
+            <Stack direction="row" spacing={2} sx={{ mt: 2, color: 'text.secondary', alignItems: 'center', flexWrap: 'wrap' }}>
               <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}><Box sx={{ width: 12, height: 12, borderRadius: 1, bgcolor: 'primary.main' }} /><Typography variant="caption">Asmeninis</Typography></Stack>
               <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}><Box sx={{ width: 12, height: 12, borderRadius: 1, bgcolor: 'secondary.light' }} /><Typography variant="caption">Grupės</Typography></Stack>
+              <Typography variant="caption" sx={{ ml: 'auto', display: { xs: 'none', md: 'block' } }}>
+                Spustelėkite dieną, kad sukurtumėte · ← → keiskite mėnesį
+              </Typography>
             </Stack>
           </Paper>
 
@@ -131,6 +214,14 @@ export default function Calendar() {
           </CardContent>
         </Card>
       </Box>
+
+      {createAt && (
+        <QuickCreatePopover anchor={createAt.anchor} date={createAt.date} subjects={data.subjects} groups={data.groups}
+                            onClose={() => setCreateAt(null)} onCreated={afterChange} />
+      )}
+      {entryAt && (
+        <EntryPopover anchor={entryAt.anchor} entry={entryAt.entry} onClose={() => setEntryAt(null)} onChanged={afterChange} />
+      )}
     </>
   );
 }
